@@ -1,0 +1,2030 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Atome Gest - Connexion</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Librairies pour la génération de PDF et de QR Code -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .modal-backdrop {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.5); z-index: 40;
+        }
+        .modal { position: relative; z-index: 50; }
+        .sidebar-link {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.75rem 1rem;
+            color: #475569;
+            font-weight: 600;
+            border-radius: 0.5rem;
+            text-decoration: none;
+        }
+        .sidebar-link:hover { background-color: #f1f5f9; }
+        .sidebar-link.active { background-color: #eef2ff; color: #4338ca; border-right: 3px solid #4f46e5; }
+        
+        .toast {
+            position: fixed; top: 20px; right: 20px; z-index: 1000;
+            padding: 1rem 1.5rem; border-radius: 0.5rem; color: white; font-weight: 600;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            opacity: 0; transform: translateX(100%);
+            animation: slideIn 0.3s forwards, fadeOut 0.5s 3.5s forwards;
+        }
+        .toast-success { background-color: #22c55e; }
+        .toast-error { background-color: #ef4444; }
+        @keyframes slideIn { to { opacity: 1; transform: translateX(0); } }
+        @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; transform: scale(0.9); } }
+        @keyframes shake {
+          10%, 90% { transform: translate3d(-1px, 0, 0); } 20%, 80% { transform: translate3d(2px, 0, 0); }
+          30%, 50%, 70% { transform: translate3d(-4px, 0, 0); } 40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+        .shake { animation: shake 0.82s cubic-bezier(.36,.07,.19,.97) both; }
+
+        .highlight-scan {
+            animation: highlight 1.5s ease-out;
+        }
+        @keyframes highlight {
+            0% { background-color: #dbeafe; } /* blue-100 */
+            100% { background-color: #f9fafb; } /* slate-50 */
+        }
+
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            .printable-area, .printable-area * {
+                visibility: visible;
+            }
+            .printable-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+            }
+            .no-print {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased">
+
+    <div id="toast-container"></div>
+
+    <!-- ===== Section Connexion ===== -->
+    <div id="authView" class="min-h-screen flex items-center justify-center bg-slate-200">
+        <div class="max-w-md w-full bg-white p-8 rounded-xl shadow-lg">
+            <div class="flex flex-col items-center mb-10">
+                <h1 id="loginBusinessName" class="text-3xl font-bold text-slate-800">Atome Gest</h1>
+                <p class="text-slate-500">Connectez-vous à votre espace de gestion</p>
+            </div>
+            <form id="loginForm">
+                <div class="mb-4">
+                    <label for="loginEmail" class="block text-sm font-medium mb-1 text-slate-600">Email</label>
+                    <input type="email" id="loginEmail" required class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                </div>
+                <div class="mb-6">
+                    <label for="loginPassword" class="block text-sm font-medium mb-1 text-slate-600">Mot de passe</label>
+                    <input type="password" id="loginPassword" required class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                </div>
+                <button type="submit" id="loginButton" class="w-full bg-indigo-600 text-white font-bold py-3 rounded-lg hover:bg-indigo-700 transition-transform hover:scale-105">Se Connecter</button>
+                <p id="authError" class="text-red-500 text-center mt-4 text-sm font-medium"></p>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===== Section Application Principale ===== -->
+    <div id="appView" class="hidden">
+        <div class="flex h-screen bg-slate-100">
+            <!-- Sidebar -->
+            <aside class="w-64 bg-white shadow-md flex flex-col">
+                <div class="p-6">
+                    <h1 id="sidebarBusinessName" class="text-2xl font-bold text-slate-800">Atome Gest</h1>
+                </div>
+                <nav id="sidebar-nav" class="flex-1 space-y-2 px-4">
+                    <a href="#dashboard" class="sidebar-link" data-role="admin">Tableau de Bord</a>
+                    <a href="#pos" class="sidebar-link" data-role="all">Point de Vente</a>
+                    <a href="#catalog" class="sidebar-link" data-role="admin">Catalogue</a>
+                    <a href="#inventory" class="sidebar-link" data-role="all">Inventaire</a>
+                    <a href="#sales" class="sidebar-link" data-role="admin">Ventes</a>
+                    <a href="#expenses" class="sidebar-link" data-role="admin">Dépenses</a>
+                    <a href="#clients" class="sidebar-link" data-role="all">Clients</a>
+                    <a href="#suppliers" class="sidebar-link" data-role="admin">Fournisseurs</a>
+                    <a href="#team" class="sidebar-link" data-role="admin">Équipe</a>
+                    <a href="#settings" class="sidebar-link" data-role="admin">Paramètres</a>
+                </nav>
+                <div class="p-4 border-t border-slate-200">
+                    <p id="currentUserEmail" class="text-sm text-slate-500 truncate"></p>
+                    <p id="currentUserRole" class="text-xs font-semibold uppercase tracking-wider text-indigo-600"></p>
+                    <button id="logoutBtn" class="w-full mt-2 text-left text-red-600 font-semibold py-2 px-4 rounded-lg hover:bg-red-50">Déconnexion</button>
+                </div>
+            </aside>
+
+            <!-- Contenu Principal -->
+            <main class="flex-1 overflow-y-auto p-8">
+                <div id="dashboardView" class="view-content" data-role="admin">
+                     <div class="flex justify-between items-center mb-8">
+                        <div>
+                            <h1 class="text-3xl font-bold text-slate-900">Tableau de Bord</h1>
+                            <p class="text-slate-600 mt-1">Votre aperçu financier en temps réel.</p>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                        <div class="bg-white p-6 rounded-lg shadow-md"><h3 class="text-slate-500 font-semibold">Chiffre d'Affaires</h3><p id="kpiRevenue" class="text-3xl font-bold mt-2 text-green-600">0 XOF</p></div>
+                        <div class="bg-white p-6 rounded-lg shadow-md"><h3 class="text-slate-500 font-semibold">Total des Dépenses</h3><p id="kpiExpenses" class="text-3xl font-bold mt-2 text-red-600">0 XOF</p></div>
+                        <div class="bg-white p-6 rounded-lg shadow-md"><h3 class="text-slate-500 font-semibold">Crédits en Cours</h3><p id="kpiCredits" class="text-3xl font-bold mt-2 text-amber-600">0 XOF</p></div>
+                        <div class="bg-white p-6 rounded-lg shadow-md border-2 border-indigo-600"><h3 class="text-indigo-800 font-semibold">Bénéfice Net</h3><p id="kpiProfit" class="text-3xl font-bold mt-2 text-indigo-600">0 XOF</p></div>
+                    </div>
+                </div>
+
+                 <div id="posView" class="view-content hidden" data-role="all">
+                    <div class="grid grid-cols-3 gap-8 h-full">
+                        <div class="col-span-2 flex flex-col h-full">
+                            <div class="mb-4 flex gap-2">
+                                <input type="search" id="posSearchInput" placeholder="Rechercher ou scanner un produit..." class="w-full px-4 py-3 border border-slate-300 rounded-lg text-lg">
+                                <button id="scanPosQrBtn" class="bg-slate-800 text-white font-semibold p-3 rounded-lg hover:bg-slate-900">
+                                     <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h-1m-1-6v1m-1-1h1m-1-1v1m-2-1h2m-1 6h1m-1-1v1m-1-1h1m6-6h1M4 12H3m1 6v-1m-1-1h1m-1-1v1m-1-1h1m-1-6V4m1 6H4m1-1v1M4 8h1m11 12h1m-1-1v1m-1-1h1m-1-1v1m-1-1h1m-6-1v1M4 4l1 1m14 14l1 1M4 20l1-1m14-14l1-1m-15 15l-1 1m1-15l-1-1" /></svg>
+                                </button>
+                            </div>
+                            <div id="posProductGrid" class="flex-1 overflow-y-auto bg-white rounded-lg shadow-md p-4 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+                        </div>
+                        <div class="col-span-1 bg-white rounded-lg shadow-md flex flex-col h-full"><div class="p-6 border-b border-slate-200"><h2 class="text-2xl font-bold">Panier</h2></div><div id="posCartItems" class="flex-1 p-6 space-y-4 overflow-y-auto"></div><div class="p-6 bg-slate-50 border-t border-slate-200"><div class="flex justify-between items-center text-xl font-bold mb-4"><span>Total</span><span id="posCartTotal">0 XOF</span></div><button id="posCheckoutBtn" class="w-full bg-green-600 text-white font-bold py-4 rounded-lg hover:bg-green-700 disabled:bg-slate-400">Procéder au Paiement</button></div></div>
+                    </div>
+                </div>
+
+                <div id="catalogView" class="view-content hidden" data-role="admin">
+                    <div class="flex justify-between items-center mb-8">
+                        <div><h1 class="text-3xl font-bold text-slate-900">Catalogue de Produits</h1><p class="text-slate-600 mt-1">Gérez les modèles de produits que vous vendez.</p></div>
+                        <button id="addProductBtn" class="bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-transform hover:scale-105">+ Nouveau Modèle</button>
+                    </div>
+                    <div class="bg-white rounded-lg shadow-md p-6"><div id="catalogTableContainer" class="overflow-x-auto"></div></div>
+                </div>
+
+                <div id="inventoryView" class="view-content hidden" data-role="all">
+                    <div class="flex justify-between items-center mb-8">
+                        <div><h1 class="text-3xl font-bold text-slate-900">Inventaire</h1><p class="text-slate-600 mt-1">Suivez l'état de vos articles en stock.</p></div>
+                        <div class="flex gap-4 items-center">
+                            <input type="search" id="inventorySearchInput" placeholder="Rechercher un article..." class="px-4 py-2 border rounded-lg">
+                             <button id="scanInventoryQrBtn" class="bg-slate-800 text-white font-semibold p-3 rounded-lg hover:bg-slate-900">
+                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h-1m-1-6v1m-1-1h1m-1-1v1m-2-1h2m-1 6h1m-1-1v1m-1-1h1m6-6h1M4 12H3m1 6v-1m-1-1h1m-1-1v1m-1-1h1m-1-6V4m1 6H4m1-1v1M4 8h1m11 12h1m-1-1v1m-1-1h1m-1-1v1m-1-1h1m-6-1v1M4 4l1 1m14 14l1 1M4 20l1-1m14-14l1-1m-15 15l-1 1m1-15l-1-1" /></svg>
+                             </button>
+                             <button id="addQuantityStockBtn" class="bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-blue-700" data-role="admin">+ Entrée (Quantité)</button>
+                             <button id="addSerialStockBtn" class="bg-purple-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-purple-700" data-role="admin">+ Entrée (Série)</button>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-lg shadow-md p-6"><div id="inventorySummaryTableContainer" class="overflow-x-auto"></div></div>
+                </div>
+                
+                 <div id="salesView" class="view-content hidden" data-role="admin">
+                    <div class="flex justify-between items-center mb-8"><div><h1 class="text-3xl font-bold text-slate-900">Historique des Ventes</h1><p class="text-slate-600 mt-1">Consultez toutes les transactions enregistrées.</p></div></div>
+                    <div class="bg-white rounded-lg shadow-md p-6"><div id="salesTableContainer" class="overflow-x-auto"></div></div>
+                </div>
+
+                <div id="expensesView" class="view-content hidden" data-role="admin">
+                     <div class="flex justify-between items-center mb-8">
+                         <div><h1 class="text-3xl font-bold text-slate-900">Dépenses</h1><p class="text-slate-600 mt-1">Suivez toutes vos charges professionnelles.</p></div>
+                        <button id="addExpenseBtn" class="bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-transform hover:scale-105">+ Nouvelle Dépense</button>
+                    </div>
+                     <div class="bg-white rounded-lg shadow-md p-6"><div id="expensesTableContainer"></div></div>
+                </div>
+
+                 <div id="clientsView" class="view-content hidden" data-role="all">
+                    <div class="flex justify-between items-center mb-8">
+                         <div><h1 class="text-3xl font-bold text-slate-900">Clients</h1><p class="text-slate-600 mt-1">Gérez vos clients et leurs crédits.</p></div>
+                        <button id="addClientBtn" class="bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-transform hover:scale-105">+ Nouveau Client</button>
+                    </div>
+                     <div class="bg-white rounded-lg shadow-md p-6"><div id="clientsTableContainer"></div></div>
+                </div>
+
+                <div id="suppliersView" class="view-content hidden" data-role="admin">
+                    <div class="flex justify-between items-center mb-8">
+                         <div><h1 class="text-3xl font-bold text-slate-900">Fournisseurs</h1><p class="text-slate-600 mt-1">Gérez la liste de vos fournisseurs.</p></div>
+                        <button id="addSupplierBtn" class="bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-transform hover:scale-105">+ Nouveau Fournisseur</button>
+                    </div>
+                     <div class="bg-white rounded-lg shadow-md p-6"><div id="suppliersTableContainer"></div></div>
+                </div>
+                
+                <div id="teamView" class="view-content hidden" data-role="admin">
+                    <div class="flex justify-between items-center mb-8">
+                         <div><h1 class="text-3xl font-bold text-slate-900">Équipe</h1><p class="text-slate-600 mt-1">Gérez les rôles des membres de votre équipe.</p></div>
+                    </div>
+                     <div class="bg-white rounded-lg shadow-md p-6">
+                        <p class="mb-4 text-sm text-slate-600">La gestion des utilisateurs se fait en deux étapes. D'abord, le compte de l'utilisateur doit être créé par un administrateur système. Une fois le compte actif, vous pouvez ajouter son email ici pour lui assigner un rôle dans l'application.</p>
+                        <form id="teamMemberForm" class="flex gap-4 items-end mb-8">
+                            <div class="flex-1"><label for="teamMemberEmail" class="block text-sm font-medium">Email du membre</label><input type="email" id="teamMemberEmail" required class="w-full px-3 py-2 border rounded-lg" placeholder="vendeur@exemple.com"></div>
+                            <div class="flex-1"><label for="teamMemberRole" class="block text-sm font-medium">Rôle</label><select id="teamMemberRole" class="w-full px-3 py-2 border rounded-lg bg-white"><option value="vendeur">Vendeur</option><option value="admin">Admin</option></select></div>
+                            <button type="submit" class="bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700">Ajouter / Mettre à jour</button>
+                        </form>
+                        <div id="teamTableContainer"></div>
+                    </div>
+                </div>
+
+                <div id="settingsView" class="view-content hidden" data-role="admin">
+                    <div class="flex justify-between items-center mb-8">
+                         <div><h1 class="text-3xl font-bold text-slate-900">Paramètres</h1><p class="text-slate-600 mt-1">Configurez les informations de votre entreprise.</p></div>
+                    </div>
+                     <div class="bg-white rounded-lg shadow-md p-6 max-w-lg">
+                        <form id="settingsForm">
+                            <div class="space-y-4">
+                                <div>
+                                    <label for="businessName" class="block text-sm font-medium text-slate-700 mb-1">Nom de l'entreprise</label>
+                                    <input type="text" id="businessName" required class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                                    <p class="text-xs text-slate-500 mt-1">Ce nom apparaîtra sur les reçus.</p>
+                                </div>
+                            </div>
+                            <div class="flex justify-end mt-8">
+                                <button type="submit" class="bg-indigo-600 text-white font-semibold py-2 px-5 rounded-lg">Enregistrer</button>
+                            </div>
+                        </form>
+                     </div>
+                </div>
+            </main>
+        </div>
+    </div>
+    
+    <!-- ===== Modals ===== -->
+    <div id="productModal" class="modal-container hidden fixed inset-0 flex items-center justify-center">
+        <div class="modal-backdrop"></div>
+        <div class="modal bg-white rounded-lg shadow-xl w-full max-w-lg mx-4 p-8">
+            <h2 id="productModalTitle" class="text-2xl font-bold mb-6">Ajouter un Modèle</h2>
+            <form id="productForm">
+                <input type="hidden" id="productId">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="md:col-span-2"><label for="productName" class="block text-sm font-medium text-slate-700 mb-1">Nom du Modèle</label><input type="text" id="productName" required class="w-full px-3 py-2 border border-slate-300 rounded-lg"></div>
+                    <div><label for="productSku" class="block text-sm font-medium text-slate-700 mb-1">Référence / SKU</label><input type="text" id="productSku" class="w-full px-3 py-2 border border-slate-300 rounded-lg"></div>
+                    <div><label for="productTrackingType" class="block text-sm font-medium text-slate-700 mb-1">Type de Suivi</label><select id="productTrackingType" required class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"><option value="QUANTITE">Quantité</option><option value="SERIE">Numéro de Série</option></select></div>
+                    <div><label for="productPurchasePrice" class="block text-sm font-medium text-slate-700 mb-1">Prix d'Achat (XOF)</label><input type="number" id="productPurchasePrice" required class="w-full px-3 py-2 border border-slate-300 rounded-lg"></div>
+                    <div><label for="productSellingPrice" class="block text-sm font-medium text-slate-700 mb-1">Prix de Vente (XOF</for><input type="number" id="productSellingPrice" required class="w-full px-3 py-2 border border-slate-300 rounded-lg"></div>
+                </div>
+                <div class="flex justify-end gap-4 mt-8"><button type="button" class="btn-cancel bg-slate-200 text-slate-800 font-semibold py-2 px-5 rounded-lg">Annuler</button><button type="submit" class="bg-indigo-600 text-white font-semibold py-2 px-5 rounded-lg">Enregistrer</button></div>
+            </form>
+        </div>
+    </div>
+    <div id="supplierModal" class="modal-container hidden fixed inset-0 flex items-center justify-center">
+        <div class="modal-backdrop"></div>
+        <div class="modal bg-white rounded-lg shadow-xl w-full max-w-md mx-4 p-8">
+            <h2 id="supplierModalTitle" class="text-2xl font-bold mb-6">Ajouter un Fournisseur</h2>
+            <form id="supplierForm">
+                <input type="hidden" id="supplierId">
+                <div class="space-y-4">
+                    <div><label for="supplierName" class="block text-sm font-medium text-slate-700 mb-1">Nom du Fournisseur</label><input type="text" id="supplierName" required class="w-full px-3 py-2 border border-slate-300 rounded-lg"></div>
+                    <div><label for="supplierContact" class="block text-sm font-medium text-slate-700 mb-1">Contact (Tél, Email...)</label><input type="text" id="supplierContact" class="w-full px-3 py-2 border border-slate-300 rounded-lg"></div>
+                </div>
+                <div class="flex justify-end gap-4 mt-8"><button type="button" class="btn-cancel bg-slate-200 text-slate-800 font-semibold py-2 px-5 rounded-lg">Annuler</button><button type="submit" class="bg-indigo-600 text-white font-semibold py-2 px-5 rounded-lg">Enregistrer</button></div>
+            </form>
+        </div>
+    </div>
+    <div id="clientModal" class="modal-container hidden fixed inset-0 flex items-center justify-center">
+        <div class="modal-backdrop"></div>
+        <div class="modal bg-white rounded-lg shadow-xl w-full max-w-2xl mx-4 p-8">
+            <h2 id="clientModalTitle" class="text-2xl font-bold mb-6">Nouveau Client</h2>
+            <form id="clientForm">
+                <input type="hidden" id="clientId">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+                    <div class="md:col-span-2"><label for="clientName" class="block text-sm font-medium text-slate-700 mb-1">Nom & Prénom</label><input type="text" id="clientName" required class="w-full px-3 py-2 border border-slate-300 rounded-lg"></div>
+                    <div><label for="clientContact1" class="block text-sm font-medium text-slate-700 mb-1">Contact Principal</label><input type="text" id="clientContact1" class="w-full px-3 py-2 border border-slate-300 rounded-lg"></div>
+                    <div><label for="clientContact2" class="block text-sm font-medium text-slate-700 mb-1">Second Contact</label><input type="text" id="clientContact2" class="w-full px-3 py-2 border border-slate-300 rounded-lg"></div>
+                    <div class="md:col-span-2"><label for="clientAddress" class="block text-sm font-medium text-slate-700 mb-1">Lieu d'habitation</label><input type="text" id="clientAddress" class="w-full px-3 py-2 border border-slate-300 rounded-lg"></div>
+                    <div><label for="clientIdNumber" class="block text-sm font-medium text-slate-700 mb-1">N° Pièce d'Identité</label><input type="text" id="clientIdNumber" class="w-full px-3 py-2 border border-slate-300 rounded-lg"></div>
+                    <div><label for="clientIdValidity" class="block text-sm font-medium text-slate-700 mb-1">Date de validité</label><input type="date" id="clientIdValidity" class="w-full px-3 py-2 border border-slate-300 rounded-lg"></div>
+                </div>
+                <div class="flex justify-end gap-4 mt-8"><button type="button" class="btn-cancel bg-slate-200 text-slate-800 font-semibold py-2 px-5 rounded-lg">Annuler</button><button type="submit" class="bg-indigo-600 text-white font-semibold py-2 px-5 rounded-lg">Enregistrer</button></div>
+            </form>
+        </div>
+    </div>
+    <div id="expenseModal" class="modal-container hidden fixed inset-0 flex items-center justify-center">
+        <div class="modal-backdrop"></div>
+        <div class="modal bg-white rounded-lg shadow-xl w-full max-w-md mx-4 p-8">
+            <h2 id="expenseModalTitle" class="text-2xl font-bold mb-6">Nouvelle Dépense</h2>
+            <form id="expenseForm">
+                <input type="hidden" id="expenseId">
+                <div class="space-y-4">
+                    <div><label for="expenseDate" class="block text-sm font-medium text-slate-700 mb-1">Date</label><input type="date" id="expenseDate" required class="w-full px-3 py-2 border border-slate-300 rounded-lg"></div>
+                    <div><label for="expenseDescription" class="block text-sm font-medium text-slate-700 mb-1">Description</label><input type="text" id="expenseDescription" required class="w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="Ex: Loyer, Facture CIE..."></div>
+                    <div><label for="expenseAmount" class="block text-sm font-medium text-slate-700 mb-1">Montant (XOF)</label><input type="number" id="expenseAmount" min="1" required class="w-full px-3 py-2 border border-slate-300 rounded-lg"></div>
+                </div>
+                <div class="flex justify-end gap-4 mt-8"><button type="button" class="btn-cancel bg-slate-200 text-slate-800 font-semibold py-2 px-5 rounded-lg">Annuler</button><button type="submit" class="bg-indigo-600 text-white font-semibold py-2 px-5 rounded-lg">Enregistrer</button></div>
+            </form>
+        </div>
+    </div>
+    <div id="quantityStockModal" class="modal-container hidden fixed inset-0 flex items-center justify-center">
+        <div class="modal-backdrop"></div>
+        <div class="modal bg-white rounded-lg shadow-xl w-full max-w-md mx-4 p-8">
+            <h2 class="text-2xl font-bold mb-6">Entrée de Stock (Quantité)</h2>
+            <form id="quantityStockForm">
+                <div class="space-y-4">
+                    <div><label for="quantityStockProduct" class="block text-sm font-medium text-slate-700 mb-1">Modèle de Produit</label><select id="quantityStockProduct" required class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"></select></div>
+                    <div><label for="quantityStockSupplier" class="block text-sm font-medium text-slate-700 mb-1">Fournisseur</label><select id="quantityStockSupplier" required class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"></select></div>
+                    <div><label for="quantityStockAmount" class="block text-sm font-medium text-slate-700 mb-1">Quantité Reçue</label><input type="number" id="quantityStockAmount" min="1" required class="w-full px-3 py-2 border border-slate-300 rounded-lg"></div>
+                </div>
+                <div class="flex justify-end gap-4 mt-8"><button type="button" class="btn-cancel bg-slate-200 text-slate-800 font-semibold py-2 px-5 rounded-lg">Annuler</button><button type="submit" class="bg-blue-600 text-white font-semibold py-2 px-5 rounded-lg">Ajouter au Stock</button></div>
+            </form>
+        </div>
+    </div>
+    <div id="serialStockModal" class="modal-container hidden fixed inset-0 flex items-center justify-center">
+        <div class="modal-backdrop"></div>
+        <div class="modal bg-white rounded-lg shadow-xl w-full max-w-lg mx-4 p-8">
+            <h2 class="text-2xl font-bold mb-6">Entrée de Stock (N° de Série)</h2>
+            <form id="serialStockForm">
+                <div class="space-y-4">
+                    <div><label for="serialStockProduct" class="block text-sm font-medium text-slate-700 mb-1">Modèle de Produit</label><select id="serialStockProduct" required class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"></select></div>
+                    <div><label for="serialStockSupplier" class="block text-sm font-medium text-slate-700 mb-1">Fournisseur</label><select id="serialStockSupplier" required class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"></select></div>
+                    <div><label for="serialStockNumbers" class="block text-sm font-medium text-slate-700 mb-1">Numéros de Série (un par ligne)</label><textarea id="serialStockNumbers" required rows="5" class="w-full px-3 py-2 border border-slate-300 rounded-lg"></textarea></div>
+                </div>
+                <div class="flex justify-end gap-4 mt-8"><button type="button" class="btn-cancel bg-slate-200 text-slate-800 font-semibold py-2 px-5 rounded-lg">Annuler</button><button type="submit" class="bg-purple-600 text-white font-semibold py-2 px-5 rounded-lg">Ajouter les Articles</button></div>
+            </form>
+        </div>
+    </div>
+    <div id="checkoutModal" class="modal-container hidden fixed inset-0 flex items-center justify-center">
+        <div class="modal-backdrop"></div>
+        <div class="modal bg-white rounded-lg shadow-xl w-full max-w-xl mx-4 p-8">
+            <h2 class="text-2xl font-bold mb-6">Finaliser la Vente</h2>
+            <form id="checkoutForm">
+                 <div class="mb-6 p-4 bg-slate-100 rounded-lg"><div class="flex justify-between items-center text-lg font-bold"><span>Total à Payer</span><span id="checkoutTotalAmount">0 XOF</span></div></div>
+                <div class="mb-4"><label class="block text-sm font-medium text-slate-700 mb-2">Type de Vente</label><div class="flex gap-4"><label class="flex items-center p-3 border rounded-lg w-full cursor-pointer"><input type="radio" name="saleType" value="COMPTANT" checked class="mr-2"> Paiement Comptant</label><label class="flex items-center p-3 border rounded-lg w-full cursor-pointer"><input type="radio" name="saleType" value="CREDIT" class="mr-2"> Vente à Crédit</label></div></div>
+                <div id="creditSaleSection" class="hidden space-y-4 pt-4 border-t">
+                    <div><label for="checkoutClient" class="block text-sm font-medium text-slate-700 mb-1">Client</label><div class="flex gap-2"><select id="checkoutClient" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"><option value="">Vente au comptoir (Anonyme)</option></select><button type="button" id="checkoutAddClientBtn" class="bg-slate-800 text-white font-semibold py-2 px-3 rounded-lg hover:bg-slate-900">+</button></div></div>
+                     <div class="grid grid-cols-2 gap-4">
+                         <div><label for="checkoutAmountPaid" class="block text-sm font-medium text-slate-700 mb-1">Montant Versé</label><input type="number" id="checkoutAmountPaid" class="w-full px-3 py-2 border border-slate-300 rounded-lg" value="0"></div>
+                        <div><label for="checkoutDueDate" class="block text-sm font-medium text-slate-700 mb-1">Date d'Échéance</label><input type="date" id="checkoutDueDate" class="w-full px-3 py-2 border border-slate-300 rounded-lg"></div>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-4 mt-8"><button type="button" class="btn-cancel bg-slate-200 text-slate-800 font-semibold py-2 px-5 rounded-lg">Annuler</button><button type="submit" class="bg-green-600 text-white font-semibold py-3 px-6 rounded-lg">Valider la Vente</button></div>
+            </form>
+        </div>
+    </div>
+    <div id="repaymentModal" class="modal-container hidden fixed inset-0 flex items-center justify-center">
+        <div class="modal-backdrop"></div>
+        <div class="modal bg-white rounded-lg shadow-xl w-full max-w-md mx-4 p-8">
+            <h2 class="text-2xl font-bold mb-2">Enregistrer un Remboursement</h2>
+            <p class="mb-6 text-slate-600">Pour le client: <span id="repaymentClientName" class="font-semibold text-slate-800"></span></p>
+            <form id="repaymentForm">
+                <input type="hidden" id="repaymentClientId">
+                <div><label for="repaymentAmount" class="block text-sm font-medium text-slate-700 mb-1">Montant Remboursé (XOF)</label><input type="number" id="repaymentAmount" min="1" required class="w-full px-3 py-2 border border-slate-300 rounded-lg"></div>
+                <div class="flex justify-end gap-4 mt-8"><button type="button" class="btn-cancel bg-slate-200 text-slate-800 font-semibold py-2 px-5 rounded-lg">Annuler</button><button type="submit" class="bg-green-600 text-white font-semibold py-2 px-5 rounded-lg">Enregistrer</button></div>
+            </form>
+        </div>
+    </div>
+    <div id="confirmDeleteModal" class="modal-container hidden fixed inset-0 flex items-center justify-center">
+        <div class="modal-backdrop"></div>
+        <div class="modal bg-white rounded-lg shadow-xl w-full max-w-sm mx-4 p-8 text-center">
+            <h2 class="text-2xl font-bold mb-4">Êtes-vous sûr ?</h2>
+            <p id="confirmDeleteText" class="text-slate-600 mb-8">Cette action est irréversible.</p>
+            <div class="flex justify-center gap-4"><button id="cancelDeleteBtn" class="bg-slate-200 text-slate-800 font-semibold py-2 px-6 rounded-lg">Annuler</button><button id="confirmDeleteBtn" class="bg-red-600 text-white font-semibold py-2 px-6 rounded-lg">Supprimer</button></div>
+        </div>
+    </div>
+    <div id="stockDetailsModal" class="modal-container hidden fixed inset-0 flex items-center justify-center">
+        <div class="modal-backdrop"></div>
+        <div class="modal bg-white rounded-lg shadow-xl w-full max-w-lg mx-4 p-8">
+            <div class="flex justify-between items-center mb-6"><h2 id="stockDetailsTitle" class="text-2xl font-bold">Détails du Stock</h2><button class="btn-close text-3xl leading-none text-slate-500 hover:text-slate-800">&times;</button></div>
+            <div id="stockDetailsContent" class="max-h-96 overflow-y-auto"></div>
+        </div>
+    </div>
+     <div id="receiptModal" class="modal-container hidden fixed inset-0 flex items-center justify-center">
+        <div class="modal-backdrop no-print"></div>
+        <div class="modal bg-white rounded-lg shadow-xl w-full max-w-md mx-4">
+            <div id="receiptContent" class="p-8">
+                <!-- Le contenu du reçu sera injecté ici -->
+            </div>
+            <div class="p-4 bg-slate-50 flex justify-end gap-4 no-print">
+                <button class="btn-close bg-slate-200 text-slate-800 font-semibold py-2 px-5 rounded-lg">Fermer</button>
+                <button id="downloadReceiptBtn" class="bg-indigo-600 text-white font-semibold py-2 px-5 rounded-lg">Télécharger</button>
+            </div>
+        </div>
+    </div>
+     <div id="qrCodeModal" class="modal-container hidden fixed inset-0 flex items-center justify-center">
+        <div class="modal-backdrop no-print"></div>
+        <div class="modal bg-white rounded-lg shadow-xl w-full max-w-xs mx-4">
+            <div id="qrCodeContent" class="p-8">
+                 <!-- Le contenu du QR Code sera injecté ici -->
+            </div>
+            <div class="p-4 bg-slate-50 flex justify-end gap-4 no-print">
+                <button class="btn-close bg-slate-200 text-slate-800 font-semibold py-2 px-5 rounded-lg">Fermer</button>
+                <button id="downloadQrCodeBtn" class="bg-indigo-600 text-white font-semibold py-2 px-5 rounded-lg">Télécharger</button>
+            </div>
+        </div>
+    </div>
+     <div id="qrScannerModal" class="modal-container hidden fixed inset-0 flex items-center justify-center">
+        <div class="modal-backdrop"></div>
+        <div class="modal bg-white rounded-lg shadow-xl w-full max-w-md mx-4 p-4">
+            <div id="qr-reader" class="w-full"></div>
+            <button class="btn-close mt-4 w-full bg-slate-200 text-slate-800 font-semibold py-2 px-5 rounded-lg">Annuler</button>
+        </div>
+    </div>
+
+    <!-- ===== Scripts ===== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, onSnapshot, addDoc, doc, setDoc, deleteDoc, query, orderBy, where, getDocs, writeBatch, runTransaction, serverTimestamp, Timestamp, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- CONFIGURATION DE L'APPLICATION ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyBvc0UZ8cg27uHHsrNj_8XF-rBnl5E1xtk",
+            authDomain: "atome-gest.firebaseapp.com",
+            projectId: "atome-gest",
+            storageBucket: "atome-gest.firebasestorage.app",
+            messagingSenderId: "535034472974",
+            appId: "1:535034472974:web:9e35938fcb7202f62cea5f"
+        };
+        
+        let appConfig = {
+            businessName: 'Atome Gest' // Valeur par défaut
+        };
+
+        // --- INITIALISATION ---
+        const { jsPDF } = window.jspdf;
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        
+        // --- CACHE LOCAL & ETAT GLOBAL ---
+        let localCache = {
+            products: [],
+            suppliers: [],
+            inventory: [],
+            clients: [],
+            sales: [],
+            expenses: [],
+            team: [],
+        };
+        let cart = [];
+        let isClientModalFromCheckout = false;
+        let currentUserRole = null;
+        
+        // --- VARIABLES GLOBALES & ELEMENTS DU DOM ---
+        const authView = document.getElementById('authView');
+        const appView = document.getElementById('appView');
+        let unsubscribeListeners = [];
+
+        // --- FONCTIONS UTILITAIRES ---
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `toast toast-${type}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 4000);
+        }
+
+        function formatDate(timestamp) {
+            if (!timestamp) return new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short'});
+             if (timestamp.seconds) {
+                return new Date(timestamp.seconds * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short'});
+            }
+            return new Date(timestamp).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short'});
+        }
+        
+         function toInputDate(timestamp) {
+            if (!timestamp) return '';
+            const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+            return date.toISOString().split('T')[0];
+        }
+
+
+        // --- GESTION DE MODALS GENERIQUE ---
+        const modalContainers = document.querySelectorAll('.modal-container');
+        modalContainers.forEach(container => {
+            const closeButtons = container.querySelectorAll('.btn-cancel, .btn-close, .modal-backdrop');
+            closeButtons.forEach(btn => btn.addEventListener('click', () => {
+                 container.classList.add('hidden');
+                 if (container.id === 'clientModal' && isClientModalFromCheckout) {
+                    document.getElementById('checkoutModal').classList.remove('hidden');
+                    isClientModalFromCheckout = false;
+                 }
+                 if(container.id === 'qrScannerModal') {
+                    stopScanner();
+                 }
+            }));
+        });
+        
+        // --- GESTION DE L'AUTHENTIFICATION & CONFIG ---
+        async function loadConfig() {
+            try {
+                const configDoc = await getDoc(doc(db, 'config', 'business_info'));
+                if (configDoc.exists()) {
+                    appConfig.businessName = configDoc.data().name;
+                }
+                 document.getElementById('loginBusinessName').textContent = appConfig.businessName;
+                 document.getElementById('sidebarBusinessName').textContent = appConfig.businessName;
+            } catch (error) {
+                console.error("Impossible de charger la configuration:", error);
+                // On utilise le nom par défaut
+            }
+        }
+        loadConfig();
+
+        const loginForm = document.getElementById('loginForm');
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('loginEmail').value;
+            const password = document.getElementById('loginPassword').value;
+            const authError = document.getElementById('authError');
+            authError.textContent = '';
+            
+            try {
+                await signInWithEmailAndPassword(auth, email, password);
+            } catch (error) {
+                console.error("Erreur de connexion:", error.code);
+                authError.textContent = "Email ou mot de passe incorrect.";
+                authView.querySelector('.max-w-md').classList.add('shake');
+                setTimeout(() => authView.querySelector('.max-w-md').classList.remove('shake'), 820);
+            }
+        });
+
+        const logoutBtn = document.getElementById('logoutBtn');
+        logoutBtn.addEventListener('click', () => signOut(auth));
+
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                try {
+                    await user.getIdToken(true);
+                    const roleDoc = await getDoc(doc(db, 'user_roles', user.uid));
+                    if (roleDoc.exists()) {
+                        currentUserRole = roleDoc.data().role;
+                    } else {
+                        await setDoc(doc(db, 'user_roles', user.uid), { email: user.email, role: 'admin' });
+                        currentUserRole = 'admin';
+                    }
+                    
+                    authView.classList.add('hidden');
+                    appView.classList.remove('hidden');
+                    document.getElementById('currentUserEmail').textContent = user.email;
+                    document.getElementById('currentUserRole').textContent = currentUserRole;
+                    setupUIForRole(currentUserRole);
+                    startAppListeners();
+                    navigateTo(window.location.hash || '#dashboard');
+
+                } catch (error) {
+                    console.error("Erreur d'authentification ou de lecture de rôle:", error);
+                    showToast("Erreur d'authentification.", "error");
+                    signOut(auth);
+                }
+            } else {
+                authView.classList.remove('hidden');
+                appView.classList.add('hidden');
+                stopAppListeners();
+                Object.keys(localCache).forEach(key => localCache[key] = []);
+                currentUserRole = null;
+            }
+        });
+        
+        function setupUIForRole(role) {
+            document.querySelectorAll('[data-role]').forEach(el => {
+                const requiredRole = el.dataset.role;
+                if (requiredRole === 'all' || role === 'admin' || role === requiredRole) {
+                    el.style.display = ''; 
+                } else {
+                    el.style.display = 'none';
+                }
+            });
+            document.body.dataset.userRole = role;
+        }
+
+        // --- ROUTAGE SIMPLE (SPA) ---
+        const views = document.querySelectorAll('.view-content');
+        const navLinks = document.querySelectorAll('.sidebar-link');
+
+        function navigateTo(hash) {
+            views.forEach(view => view.classList.add('hidden'));
+            const viewName = hash.substring(1) || 'dashboard';
+
+            const targetView = document.getElementById(viewName + 'View');
+
+            if (targetView && (targetView.dataset.role === 'all' || targetView.dataset.role === currentUserRole || currentUserRole === 'admin' )) {
+                targetView.classList.remove('hidden');
+            } else {
+                document.getElementById('dashboardView').classList.remove('hidden');
+            }
+
+            navLinks.forEach(link => {
+                link.classList.toggle('active', link.getAttribute('href') === `#${viewName}`);
+            });
+
+            if (viewName === 'pos') renderPosProductGrid();
+        }
+
+        window.addEventListener('hashchange', () => navigateTo(window.location.hash));
+
+
+        // --- GESTION DES LISTENERS FIRESTORE ---
+        function startAppListeners() {
+            if (unsubscribeListeners.length > 0) stopAppListeners();
+
+            const allUserCollections = {
+                products: { query: query(collection(db, 'products'), orderBy('name')), callback: renderCatalogTable },
+                inventory: { query: collection(db, 'inventory'), callback: null }, // No direct render, called by others
+                clients: { query: query(collection(db, 'clients'), orderBy('name')), callback: (data) => { renderClientsTable(data); if (currentUserRole === 'admin') updateDashboard(); } },
+            };
+
+            const adminOnlyCollections = {
+                suppliers: { query: query(collection(db, 'suppliers'), orderBy('name')), callback: renderSuppliersTable },
+                sales: { query: query(collection(db, 'sales'), orderBy('createdAt', 'desc')), callback: (data) => { renderSalesTable(data); updateDashboard(); } },
+                expenses: { query: query(collection(db, 'expenses'), orderBy('date', 'desc')), callback: (data) => { renderExpensesTable(data); updateDashboard(); } },
+                team: { query: query(collection(db, 'user_roles'), orderBy('email')), callback: renderTeamTable },
+            };
+            
+            const listenTo = (collections) => {
+                 for (const [key, { query: q, callback }] of Object.entries(collections)) {
+                    const unsub = onSnapshot(q, (snapshot) => {
+                        localCache[key] = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                        if (callback) callback(localCache[key]);
+                        if (key === 'products' || key === 'inventory') {
+                            renderInventorySummary(document.getElementById('inventorySearchInput').value);
+                        }
+                    }, (error) => {
+                        console.error(`[Firestore Error] Erreur d'écoute pour la collection "${key}":`, error.code, error.message);
+                        if (error.code === 'permission-denied') {
+                            showToast(`Permission refusée pour lire "${key}".`, 'error');
+                        } else {
+                            showToast(`Erreur de lecture (${key}).`, 'error');
+                        }
+                    });
+                    unsubscribeListeners.push(unsub);
+                }
+            }
+
+            listenTo(allUserCollections);
+
+            if (currentUserRole === 'admin') {
+                listenTo(adminOnlyCollections);
+            }
+        }
+
+        function stopAppListeners() {
+            unsubscribeListeners.forEach(unsub => unsub());
+            unsubscribeListeners = [];
+        }
+
+        // --- GESTION DU TABLEAU DE BORD ---
+        function updateDashboard() {
+            if (currentUserRole !== 'admin') return;
+            
+            const totalRevenue = localCache.sales.reduce((sum, sale) => sum + sale.totalAmount, 0);
+            document.getElementById('kpiRevenue').textContent = `${totalRevenue.toLocaleString('fr-FR')} XOF`;
+
+            const totalExpenses = localCache.expenses.reduce((sum, expense) => sum + expense.amount, 0);
+            document.getElementById('kpiExpenses').textContent = `${totalExpenses.toLocaleString('fr-FR')} XOF`;
+
+            const totalCredits = localCache.clients.reduce((sum, client) => sum + (client.creditBalance || 0), 0);
+            document.getElementById('kpiCredits').textContent = `${totalCredits.toLocaleString('fr-FR')} XOF`;
+
+            const netProfit = totalRevenue - totalExpenses;
+            const profitEl = document.getElementById('kpiProfit');
+            profitEl.textContent = `${netProfit.toLocaleString('fr-FR')} XOF`;
+            profitEl.classList.toggle('text-red-600', netProfit < 0);
+            profitEl.classList.toggle('text-indigo-600', netProfit >= 0);
+        }
+
+        // --- GESTION DU CATALOGUE (PRODUITS) ---
+        const productModal = document.getElementById('productModal');
+        const productForm = document.getElementById('productForm');
+
+        function openProductModal(product = null) {
+            productForm.reset();
+            const modalTitle = document.getElementById('productModalTitle');
+            if (product) {
+                modalTitle.textContent = 'Modifier le Modèle';
+                document.getElementById('productId').value = product.id;
+                document.getElementById('productName').value = product.name;
+                document.getElementById('productSku').value = product.sku || '';
+                document.getElementById('productTrackingType').value = product.typeDeSuivi;
+                document.getElementById('productPurchasePrice').value = product.prixAchat;
+                document.getElementById('productSellingPrice').value = product.prixVente;
+            } else {
+                modalTitle.textContent = 'Ajouter un Modèle';
+            }
+            productModal.classList.remove('hidden');
+        }
+
+        document.getElementById('addProductBtn').addEventListener('click', () => openProductModal());
+
+        productForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('productId').value;
+            const productData = {
+                name: document.getElementById('productName').value,
+                sku: document.getElementById('productSku').value || null,
+                typeDeSuivi: document.getElementById('productTrackingType').value,
+                prixAchat: Number(document.getElementById('productPurchasePrice').value),
+                prixVente: Number(document.getElementById('productSellingPrice').value),
+            };
+
+            try {
+                if (id) {
+                    await setDoc(doc(db, 'products', id), productData);
+                    showToast('Modèle modifié avec succès.', 'success');
+                } else {
+                    await addDoc(collection(db, 'products'), productData);
+                    showToast('Modèle ajouté au catalogue.', 'success');
+                }
+                productModal.classList.add('hidden');
+            } catch (error) {
+                console.error("Erreur d'enregistrement produit:", error);
+                showToast("Une erreur est survenue.", 'error');
+            }
+        });
+
+        function renderCatalogTable(products) {
+            const container = document.getElementById('catalogTableContainer');
+             if (products.length === 0) {
+                container.innerHTML = `<p class="text-center p-8 text-slate-500">Aucun modèle de produit dans le catalogue.</p>`;
+                return;
+            }
+            let tableHTML = `<table class="w-full text-left">
+                <thead class="bg-slate-50 border-b border-slate-200">
+                    <tr>
+                        <th class="p-4 font-semibold">Nom du Modèle</th>
+                        <th class="p-4 font-semibold">Référence (SKU)</th>
+                        <th class="p-4 font-semibold">Type de Suivi</th>
+                        <th class="p-4 font-semibold text-right">Prix de Vente</th>
+                        <th class="p-4 font-semibold text-right">Actions</th>
+                    </tr>
+                </thead><tbody>`;
+            
+            products.forEach(p => {
+                tableHTML += `<tr class="border-b hover:bg-slate-50">
+                    <td class="p-4 font-medium">${p.name}</td>
+                    <td class="p-4 text-slate-500">${p.sku || 'N/A'}</td>
+                    <td class="p-4"><span class="px-2 py-1 text-xs font-semibold rounded-full ${p.typeDeSuivi === 'SERIE' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}">${p.typeDeSuivi}</span></td>
+                    <td class="p-4 text-right font-semibold">${p.prixVente.toLocaleString('fr-FR')} XOF</td>
+                    <td class="p-4 text-right">
+                        <button class="edit-product-btn text-indigo-600 font-medium mr-4" data-id="${p.id}">Modifier</button>
+                        <button class="delete-product-btn text-red-600 font-medium" data-id="${p.id}">Supprimer</button>
+                    </td>
+                </tr>`;
+            });
+
+            tableHTML += '</tbody></table>';
+            container.innerHTML = tableHTML;
+        }
+
+        document.getElementById('catalogTableContainer').addEventListener('click', async (e) => {
+            if (e.target.classList.contains('edit-product-btn')) {
+                const productId = e.target.dataset.id;
+                const productData = localCache.products.find(p => p.id === productId);
+                openProductModal(productData);
+            }
+            if (e.target.classList.contains('delete-product-btn')) {
+                const id = e.target.dataset.id;
+                openConfirmDeleteModal("Supprimer ce modèle ?", async () => {
+                    try {
+                        await deleteDoc(doc(db, 'products', id));
+                        showToast('Modèle supprimé.', 'success');
+                    } catch (error) {
+                         console.error("Erreur de suppression:", error);
+                         showToast("Erreur lors de la suppression.", 'error');
+                    }
+                });
+            }
+        });
+
+        // --- GESTION DES FOURNISSEURS ---
+        const supplierModal = document.getElementById('supplierModal');
+        const supplierForm = document.getElementById('supplierForm');
+
+        function openSupplierModal(supplier = null) {
+            supplierForm.reset();
+            const modalTitle = document.getElementById('supplierModalTitle');
+            if (supplier) {
+                modalTitle.textContent = 'Modifier le Fournisseur';
+                document.getElementById('supplierId').value = supplier.id;
+                document.getElementById('supplierName').value = supplier.name;
+                document.getElementById('supplierContact').value = supplier.contact || '';
+            } else {
+                modalTitle.textContent = 'Ajouter un Fournisseur';
+            }
+            supplierModal.classList.remove('hidden');
+        }
+
+        document.getElementById('addSupplierBtn').addEventListener('click', () => openSupplierModal());
+
+        supplierForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('supplierId').value;
+            const supplierData = {
+                name: document.getElementById('supplierName').value,
+                contact: document.getElementById('supplierContact').value || null,
+            };
+
+            try {
+                if (id) {
+                    await setDoc(doc(db, 'suppliers', id), supplierData);
+                    showToast('Fournisseur modifié.', 'success');
+                } else {
+                    await addDoc(collection(db, 'suppliers'), supplierData);
+                    showToast('Fournisseur ajouté.', 'success');
+                }
+                supplierModal.classList.add('hidden');
+            } catch (error) {
+                console.error("Erreur enregistrement fournisseur:", error);
+                showToast("Une erreur est survenue.", 'error');
+            }
+        });
+
+        function renderSuppliersTable(suppliers) {
+            const container = document.getElementById('suppliersTableContainer');
+            if (suppliers.length === 0) {
+                container.innerHTML = `<p class="text-center p-8 text-slate-500">Aucun fournisseur enregistré.</p>`;
+                return;
+            }
+            let tableHTML = `<table class="w-full text-left">
+                <thead class="bg-slate-50 border-b border-slate-200">
+                    <tr>
+                        <th class="p-4 font-semibold">Nom du Fournisseur</th>
+                        <th class="p-4 font-semibold">Contact</th>
+                        <th class="p-4 font-semibold text-right">Actions</th>
+                    </tr>
+                </thead><tbody>`;
+            
+            suppliers.forEach(s => {
+                tableHTML += `<tr class="border-b hover:bg-slate-50">
+                    <td class="p-4 font-medium">${s.name}</td>
+                    <td class="p-4 text-slate-500">${s.contact || 'N/A'}</td>
+                    <td class="p-4 text-right">
+                        <button class="edit-supplier-btn text-indigo-600 font-medium mr-4" data-id="${s.id}">Modifier</button>
+                        <button class="delete-supplier-btn text-red-600 font-medium" data-id="${s.id}">Supprimer</button>
+                    </td>
+                </tr>`;
+            });
+
+            tableHTML += '</tbody></table>';
+            container.innerHTML = tableHTML;
+        }
+
+        document.getElementById('suppliersTableContainer').addEventListener('click', async (e) => {
+            if (e.target.classList.contains('edit-supplier-btn')) {
+                const supplierId = e.target.dataset.id;
+                const supplierData = localCache.suppliers.find(s => s.id === supplierId);
+                openSupplierModal(supplierData);
+            }
+            if (e.target.classList.contains('delete-supplier-btn')) {
+                const id = e.target.dataset.id;
+                openConfirmDeleteModal("Supprimer ce fournisseur ?", async () => {
+                    try {
+                        await deleteDoc(doc(db, 'suppliers', id));
+                        showToast('Fournisseur supprimé.', 'success');
+                    } catch (error) {
+                         console.error("Erreur de suppression:", error);
+                         showToast("Erreur lors de la suppression.", 'error');
+                    }
+                });
+            }
+        });
+        
+        // --- GESTION DES CLIENTS ---
+        const clientModal = document.getElementById('clientModal');
+        const clientForm = document.getElementById('clientForm');
+
+        function openClientModal(client = null) {
+            clientForm.reset();
+            const modalTitle = document.getElementById('clientModalTitle');
+            if (client) {
+                modalTitle.textContent = 'Modifier le Client';
+                document.getElementById('clientId').value = client.id;
+                document.getElementById('clientName').value = client.name;
+                document.getElementById('clientContact1').value = client.contact1 || '';
+                document.getElementById('clientContact2').value = client.contact2 || '';
+                document.getElementById('clientAddress').value = client.address || '';
+                document.getElementById('clientIdNumber').value = client.idNumber || '';
+                document.getElementById('clientIdValidity').value = client.idValidity || '';
+            } else {
+                modalTitle.textContent = 'Ajouter un Client';
+            }
+            clientModal.classList.remove('hidden');
+        }
+        
+        document.getElementById('addClientBtn').addEventListener('click', () => openClientModal());
+
+        clientForm.addEventListener('submit', async (e) => {
+             e.preventDefault();
+            const id = document.getElementById('clientId').value;
+            const clientData = {
+                name: document.getElementById('clientName').value,
+                contact1: document.getElementById('clientContact1').value || null,
+                contact2: document.getElementById('clientContact2').value || null,
+                address: document.getElementById('clientAddress').value || null,
+                idNumber: document.getElementById('clientIdNumber').value || null,
+                idValidity: document.getElementById('clientIdValidity').value || null,
+                creditBalance: id ? localCache.clients.find(c=>c.id === id).creditBalance : 0,
+            };
+
+            try {
+                if (id) {
+                    await setDoc(doc(db, 'clients', id), clientData, { merge: true });
+                    showToast('Client modifié.', 'success');
+                } else {
+                    await addDoc(collection(db, 'clients'), clientData);
+                    showToast('Client ajouté.', 'success');
+                }
+                clientModal.classList.add('hidden');
+                 if (isClientModalFromCheckout) {
+                    document.getElementById('checkoutModal').classList.remove('hidden');
+                    isClientModalFromCheckout = false;
+                 }
+            } catch (error) {
+                console.error("Erreur enregistrement client:", error);
+                showToast("Une erreur est survenue.", 'error');
+            }
+        });
+
+         function renderClientsTable(clients) {
+            const container = document.getElementById('clientsTableContainer');
+            if (clients.length === 0) {
+                container.innerHTML = `<p class="text-center p-8 text-slate-500">Aucun client enregistré.</p>`;
+                return;
+            }
+            let tableHTML = `<table class="w-full text-left">
+                <thead class="bg-slate-50 border-b border-slate-200">
+                    <tr>
+                        <th class="p-4 font-semibold">Nom & Prénom</th>
+                        <th class="p-4 font-semibold">Contact Principal</th>
+                        <th class="p-4 font-semibold text-right">Solde Crédit</th>
+                        <th class="p-4 font-semibold text-right">Actions</th>
+                    </tr>
+                </thead><tbody>`;
+            
+            clients.forEach(c => {
+                const balance = c.creditBalance || 0;
+                tableHTML += `<tr class="border-b hover:bg-slate-50">
+                    <td class="p-4 font-medium">${c.name}</td>
+                    <td class="p-4 text-slate-500">${c.contact1 || 'N/A'}</td>
+                    <td class="p-4 text-right font-bold ${balance > 0 ? 'text-red-600' : 'text-green-600'}">${balance.toLocaleString('fr-FR')} XOF</td>
+                    <td class="p-4 text-right">
+                        <button class="repay-btn bg-green-100 text-green-700 font-medium px-3 py-1 rounded-md text-sm mr-2" data-id="${c.id}" data-name="${c.name}" ${balance <= 0 ? 'hidden' : ''}>Rembourser</button>
+                        <button class="edit-client-btn text-indigo-600 font-medium mr-4" data-id="${c.id}">Modifier</button>
+                        <button class="delete-client-btn text-red-600 font-medium" data-id="${c.id}">Supprimer</button>
+                    </td>
+                </tr>`;
+            });
+
+            tableHTML += '</tbody></table>';
+            container.innerHTML = tableHTML;
+        }
+        
+         document.getElementById('clientsTableContainer').addEventListener('click', async (e) => {
+            if (e.target.classList.contains('edit-client-btn')) {
+                const clientId = e.target.dataset.id;
+                const clientData = localCache.clients.find(c => c.id === clientId);
+                openClientModal(clientData);
+            }
+            if (e.target.classList.contains('delete-client-btn')) {
+                const id = e.target.dataset.id;
+                openConfirmDeleteModal("Supprimer ce client ?", async () => {
+                    try {
+                        await deleteDoc(doc(db, 'clients', id));
+                        showToast('Client supprimé.', 'success');
+                    } catch (error) {
+                         console.error("Erreur de suppression:", error);
+                         showToast("Erreur lors de la suppression.", 'error');
+                    }
+                });
+            }
+            if (e.target.classList.contains('repay-btn')) {
+                const clientId = e.target.dataset.id;
+                const clientName = e.target.dataset.name;
+                openRepaymentModal(clientId, clientName);
+            }
+        });
+
+
+        // --- GESTION DE L'INVENTAIRE ---
+        const quantityStockModal = document.getElementById('quantityStockModal');
+        const serialStockModal = document.getElementById('serialStockModal');
+        const inventorySearchInput = document.getElementById('inventorySearchInput');
+
+        inventorySearchInput.addEventListener('input', (e) => renderInventorySummary(e.target.value));
+        
+        function populateSelect(selectElement, items, placeholder) {
+            selectElement.innerHTML = `<option value="">${placeholder}</option>`;
+            items.forEach(item => {
+                const option = document.createElement('option');
+                option.value = item.id;
+                option.textContent = item.name;
+                selectElement.appendChild(option);
+            });
+        }
+
+        document.getElementById('addQuantityStockBtn').addEventListener('click', () => {
+            const products = localCache.products.filter(p => p.typeDeSuivi === 'QUANTITE');
+            populateSelect(document.getElementById('quantityStockProduct'), products, 'Sélectionner un produit');
+            populateSelect(document.getElementById('quantityStockSupplier'), localCache.suppliers, 'Sélectionner un fournisseur');
+            quantityStockModal.classList.remove('hidden');
+        });
+
+        document.getElementById('addSerialStockBtn').addEventListener('click', () => {
+            const products = localCache.products.filter(p => p.typeDeSuivi === 'SERIE');
+            populateSelect(document.getElementById('serialStockProduct'), products, 'Sélectionner un modèle');
+            populateSelect(document.getElementById('serialStockSupplier'), localCache.suppliers, 'Sélectionner un fournisseur');
+            serialStockModal.classList.remove('hidden');
+        });
+
+        document.getElementById('quantityStockForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const productId = document.getElementById('quantityStockProduct').value;
+            const quantity = Number(document.getElementById('quantityStockAmount').value);
+            
+            if (!productId || quantity <= 0) {
+                showToast("Veuillez remplir tous les champs.", "error");
+                return;
+            }
+
+            const inventoryRef = doc(db, 'inventory', productId);
+            try {
+                await runTransaction(db, async (transaction) => {
+                    const invDoc = await transaction.get(inventoryRef);
+                    if (!invDoc.exists()) {
+                        const product = localCache.products.find(p => p.id === productId);
+                        transaction.set(inventoryRef, {
+                            productId: productId,
+                            productName: product.name,
+                            typeDeSuivi: 'QUANTITE',
+                            quantity: quantity
+                        });
+                    } else {
+                        const newQuantity = invDoc.data().quantity + quantity;
+                        transaction.update(inventoryRef, { quantity: newQuantity });
+                    }
+                });
+                showToast("Stock ajouté avec succès !", "success");
+                quantityStockModal.classList.add('hidden');
+                document.getElementById('quantityStockForm').reset();
+            } catch (error) {
+                console.error("Erreur d'entrée de stock:", error);
+                showToast("Une erreur est survenue.", 'error');
+            }
+        });
+
+        document.getElementById('serialStockForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const productId = document.getElementById('serialStockProduct').value;
+            const serials = document.getElementById('serialStockNumbers').value.split('\n').map(s => s.trim()).filter(Boolean);
+            
+            if (!productId || serials.length === 0) {
+                showToast("Veuillez sélectionner un modèle et entrer des n° de série.", "error");
+                return;
+            }
+            
+            const q = query(collection(db, "inventory"), where("serialNumber", "in", serials));
+            const existingSerialsSnapshot = await getDocs(q);
+            if (!existingSerialsSnapshot.empty) {
+                const existing = existingSerialsSnapshot.docs.map(d => d.data().serialNumber).join(', ');
+                showToast(`Erreur: Ces n° de série existent déjà: ${existing}`, "error");
+                return;
+            }
+            
+            try {
+                const batch = writeBatch(db);
+                const product = localCache.products.find(p => p.id === productId);
+                serials.forEach(serial => {
+                    const newSerialRef = doc(collection(db, 'inventory'));
+                    batch.set(newSerialRef, {
+                        productId: productId,
+                        productName: product.name,
+                        typeDeSuivi: 'SERIE',
+                        serialNumber: serial,
+                        status: 'AVAILABLE'
+                    });
+                });
+                await batch.commit();
+                showToast(`${serials.length} articles ajoutés au stock.`, 'success');
+                serialStockModal.classList.add('hidden');
+                document.getElementById('serialStockForm').reset();
+            } catch (error) {
+                console.error("Erreur d'entrée de stock (série):", error);
+                showToast("Une erreur est survenue.", 'error');
+            }
+        });
+
+        function renderInventorySummary(searchTerm = '') {
+            const container = document.getElementById('inventorySummaryTableContainer');
+            if (localCache.products.length === 0) {
+                 container.innerHTML = `<p class="text-center p-8 text-slate-500">Commencez par ajouter des modèles de produits dans le Catalogue.</p>`;
+                 return;
+            }
+            
+            const term = searchTerm.toLowerCase();
+            const filteredProducts = localCache.products.filter(p => p.name.toLowerCase().includes(term));
+
+            let tableHTML = `<table class="w-full text-left">
+                <thead class="bg-slate-50 border-b border-slate-200">
+                    <tr>
+                        <th class="p-4 font-semibold">Nom du Produit</th>
+                        <th class="p-4 font-semibold">Type de Suivi</th>
+                        <th class="p-4 font-semibold text-center">Stock Disponible</th>
+                        <th class="p-4 font-semibold text-right">Actions</th>
+                    </tr>
+                </thead><tbody>`;
+                
+            filteredProducts.forEach(p => {
+                let stockCount = 0;
+                if (p.typeDeSuivi === 'QUANTITE') {
+                    const stockItem = localCache.inventory.find(item => item.productId === p.id);
+                    stockCount = stockItem ? stockItem.quantity : 0;
+                } else {
+                    stockCount = localCache.inventory.filter(item => item.productId === p.id && item.status === 'AVAILABLE').length;
+                }
+
+                tableHTML += `<tr class="border-b hover:bg-slate-50">
+                    <td class="p-4 font-medium">${p.name}</td>
+                    <td class="p-4"><span class="px-2 py-1 text-xs font-semibold rounded-full ${p.typeDeSuivi === 'SERIE' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}">${p.typeDeSuivi}</span></td>
+                    <td class="p-4 text-center font-bold text-lg ${stockCount > 0 ? 'text-green-600' : 'text-red-500'}">${stockCount}</td>
+                    <td class="p-4 text-right">
+                         <button class="view-stock-details-btn text-indigo-600 font-medium" data-id="${p.id}" data-type="${p.typeDeSuivi}">Voir Détails</button>
+                    </td>
+                </tr>`;
+            });
+
+            tableHTML += `</tbody></table>`;
+            container.innerHTML = tableHTML;
+        }
+
+        document.getElementById('inventorySummaryTableContainer').addEventListener('click', (e) => {
+            if (e.target.classList.contains('view-stock-details-btn')) {
+                const productId = e.target.dataset.id;
+                openStockDetailsModal(productId);
+            }
+        });
+        
+        function openStockDetailsModal(productId, highlightedSerial = null) {
+            const product = localCache.products.find(p => p.id === productId);
+            if (!product || product.typeDeSuivi !== 'SERIE') {
+                 showToast("Aucun détail pour les articles suivis par quantité.", "success");
+                 return;
+            }
+            
+            const stockItems = localCache.inventory.filter(item => item.productId === productId);
+            
+            const modal = document.getElementById('stockDetailsModal');
+            document.getElementById('stockDetailsTitle').textContent = `Détails pour: ${product.name}`;
+            const contentDiv = document.getElementById('stockDetailsContent');
+
+            if (stockItems.length === 0) {
+                contentDiv.innerHTML = `<p class="text-center text-slate-500 p-4">Aucun article sérialisé en stock pour ce modèle.</p>`;
+            } else {
+                let listHTML = '<ul class="space-y-2">';
+                stockItems.forEach(item => {
+                    const statusColor = item.status === 'AVAILABLE' ? 'text-green-600' : 'text-slate-500';
+                    const statusText = item.status === 'AVAILABLE' ? 'Disponible' : 'Vendu';
+                    const highlightClass = item.serialNumber === highlightedSerial ? 'highlight-scan' : 'bg-slate-50';
+                    
+                    listHTML += `<li class="flex justify-between items-center p-3 ${highlightClass} rounded-lg" id="serial-${item.serialNumber}">
+                        <span class="font-mono text-slate-700">${item.serialNumber}</span>
+                        <span class="font-semibold ${statusColor}">${statusText}</span>
+                        <button class="generate-qr-btn bg-slate-200 text-slate-700 px-2 py-1 text-xs rounded-md" data-name="${product.name}" data-serial="${item.serialNumber}">Code QR</button>
+                    </li>`;
+                });
+                listHTML += '</ul>';
+                contentDiv.innerHTML = listHTML;
+            }
+            modal.classList.remove('hidden');
+
+            if(highlightedSerial) {
+                const el = document.getElementById(`serial-${highlightedSerial}`);
+                if(el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+
+        // --- GESTION DU POINT DE VENTE (POS) ---
+        const posProductGrid = document.getElementById('posProductGrid');
+        const posSearchInput = document.getElementById('posSearchInput');
+        const posCartItems = document.getElementById('posCartItems');
+        const posCartTotal = document.getElementById('posCartTotal');
+        const posCheckoutBtn = document.getElementById('posCheckoutBtn');
+
+        function renderPosProductGrid(searchTerm = '') {
+            const term = searchTerm.toLowerCase();
+            let availableItems = [];
+            
+            localCache.inventory.forEach(item => {
+                if(item.typeDeSuivi === 'QUANTITE' && item.quantity > 0) {
+                    availableItems.push({ ...item, stock: item.quantity, inventoryId: item.id });
+                } else if (item.typeDeSuivi === 'SERIE' && item.status === 'AVAILABLE') {
+                     availableItems.push({ ...item, stock: 1, inventoryId: item.id });
+                }
+            });
+
+            const filteredItems = availableItems.filter(item => {
+                const product = localCache.products.find(p => p.id === item.productId);
+                if (!product) return false;
+                const nameMatch = product.name.toLowerCase().includes(term);
+                const serialMatch = item.serialNumber && item.serialNumber.toLowerCase().includes(term);
+                return nameMatch || serialMatch;
+            });
+
+            if (filteredItems.length === 0) {
+                posProductGrid.innerHTML = `<p class="col-span-full text-center p-8 text-slate-500">Aucun produit disponible ou correspondant à la recherche.</p>`;
+                return;
+            }
+            
+            posProductGrid.innerHTML = filteredItems.map(item => {
+                const product = localCache.products.find(p => p.id === item.productId);
+                const isInCart = cart.some(cartItem => cartItem.inventoryId === item.inventoryId);
+                const cardClass = isInCart ? 'opacity-50 cursor-not-allowed' : 'hover:border-indigo-500 hover:shadow-lg';
+                
+                return `<div class="product-card border rounded-lg p-3 cursor-pointer transition ${cardClass}" data-inventory-id="${item.inventoryId}">
+                    <h3 class="font-semibold truncate">${product.name}</h3>
+                    <p class="text-xs text-slate-500 truncate">${item.serialNumber || product.sku || ''}</p>
+                    <p class="font-bold mt-2">${product.prixVente.toLocaleString('fr-FR')} XOF</p>
+                    <p class="text-sm text-slate-600 mt-1">Stock: ${item.stock}</p>
+                </div>`;
+            }).join('');
+        }
+        
+        posProductGrid.addEventListener('click', (e) => {
+            const card = e.target.closest('.product-card');
+            if (!card || card.classList.contains('opacity-50')) return;
+
+            const inventoryId = card.dataset.inventoryId;
+            const inventoryItem = localCache.inventory.find(item => item.id === inventoryId);
+            const product = localCache.products.find(p => p.id === inventoryItem.productId);
+
+            if(product.typeDeSuivi === 'QUANTITE') {
+                const cartItem = cart.find(item => item.productId === product.id);
+                if (cartItem) {
+                    if (cartItem.quantity < inventoryItem.quantity) {
+                         cartItem.quantity++;
+                    } else {
+                        showToast("Stock maximum atteint pour ce produit.", "error");
+                    }
+                } else {
+                    cart.push({
+                        cartId: Date.now(),
+                        inventoryId: inventoryId,
+                        productId: product.id,
+                        name: product.name,
+                        price: product.prixVente,
+                        typeDeSuivi: 'QUANTITE',
+                        quantity: 1,
+                        maxStock: inventoryItem.quantity
+                    });
+                }
+            } else { // SERIE
+                 cart.push({
+                    cartId: Date.now(),
+                    inventoryId: inventoryId,
+                    productId: product.id,
+                    name: product.name,
+                    price: product.prixVente,
+                    serialNumber: inventoryItem.serialNumber,
+                    typeDeSuivi: 'SERIE',
+                    quantity: 1
+                });
+            }
+            renderCart();
+            renderPosProductGrid(posSearchInput.value);
+        });
+
+        function renderCart() {
+            if (cart.length === 0) {
+                posCartItems.innerHTML = `<p class="text-center text-slate-500 pt-16">Le panier est vide.</p>`;
+            } else {
+                posCartItems.innerHTML = cart.map(item => {
+                    const isSerial = item.typeDeSuivi === 'SERIE';
+                    return `
+                    <div class="flex items-center gap-4">
+                        <div class="flex-1">
+                            <p class="font-semibold">${item.name}</p>
+                            <p class="text-sm text-slate-500">${item.serialNumber || `${item.price.toLocaleString('fr-FR')} XOF`}</p>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            ${!isSerial ? `<button class="cart-quantity-change text-lg font-bold" data-cart-id="${item.cartId}" data-change="-1">-</button>` : ''}
+                            <span class="font-bold text-lg">${item.quantity}</span>
+                            ${!isSerial ? `<button class="cart-quantity-change text-lg font-bold" data-cart-id="${item.cartId}" data-change="1">+</button>` : ''}
+                        </div>
+                        <button class="cart-remove-item text-red-500 font-bold text-xl" data-cart-id="${item.cartId}">&times;</button>
+                    </div>`;
+                }).join('');
+            }
+            
+            const total = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+            posCartTotal.textContent = `${total.toLocaleString('fr-FR')} XOF`;
+            posCheckoutBtn.disabled = cart.length === 0;
+        }
+
+        posCartItems.addEventListener('click', (e) => {
+             if (e.target.classList.contains('cart-quantity-change')) {
+                const cartId = Number(e.target.dataset.cartId);
+                const change = Number(e.target.dataset.change);
+                const item = cart.find(i => i.cartId === cartId);
+                if (item) {
+                    const newQuantity = item.quantity + change;
+                    if (newQuantity > 0 && newQuantity <= item.maxStock) {
+                        item.quantity = newQuantity;
+                    } else if (newQuantity > item.maxStock) {
+                        showToast("Stock maximum atteint.", "error");
+                    } else if (newQuantity <= 0) {
+                        cart = cart.filter(i => i.cartId !== cartId);
+                    }
+                }
+             }
+
+             if (e.target.classList.contains('cart-remove-item')) {
+                 const cartId = Number(e.target.dataset.cartId);
+                 cart = cart.filter(i => i.cartId !== cartId);
+             }
+             
+             renderCart();
+             renderPosProductGrid(posSearchInput.value);
+        });
+
+        posSearchInput.addEventListener('input', () => renderPosProductGrid(posSearchInput.value));
+        posSearchInput.addEventListener('change', async () => {
+             const searchTerm = posSearchInput.value;
+             if (!searchTerm) return;
+             
+             const q = query(collection(db, "inventory"), where("serialNumber", "==", searchTerm), where("status", "==", "AVAILABLE"));
+             const querySnapshot = await getDocs(q);
+
+             if (querySnapshot.size === 1) {
+                const doc = querySnapshot.docs[0];
+                const inventoryItem = { id: doc.id, ...doc.data() };
+                const product = localCache.products.find(p => p.id === inventoryItem.productId);
+                
+                if(cart.some(item => item.inventoryId === inventoryItem.id)) {
+                    showToast("Cet article est déjà dans le panier.", "error");
+                    return;
+                }
+
+                cart.push({
+                    cartId: Date.now(),
+                    inventoryId: inventoryItem.id,
+                    productId: product.id,
+                    name: product.name,
+                    price: product.prixVente,
+                    serialNumber: inventoryItem.serialNumber,
+                    typeDeSuivi: 'SERIE',
+                    quantity: 1
+                });
+                renderCart();
+                renderPosProductGrid();
+                posSearchInput.value = '';
+                showToast(`${product.name} ajouté au panier.`, 'success');
+             }
+        });
+
+
+        // --- GESTION DU CHECKOUT ---
+        const checkoutModal = document.getElementById('checkoutModal');
+        const checkoutForm = document.getElementById('checkoutForm');
+        const creditSaleSection = document.getElementById('creditSaleSection');
+
+        posCheckoutBtn.addEventListener('click', () => {
+            const total = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+            document.getElementById('checkoutTotalAmount').textContent = `${total.toLocaleString('fr-FR')} XOF`;
+            populateSelect(document.getElementById('checkoutClient'), localCache.clients, 'Sélectionner un client');
+            checkoutForm.reset();
+            creditSaleSection.classList.add('hidden');
+            checkoutModal.classList.remove('hidden');
+        });
+
+        checkoutForm.addEventListener('change', (e) => {
+            if (e.target.name === 'saleType') {
+                creditSaleSection.classList.toggle('hidden', e.target.value !== 'CREDIT');
+            }
+        });
+
+        document.getElementById('checkoutAddClientBtn').addEventListener('click', () => {
+            checkoutModal.classList.add('hidden');
+            isClientModalFromCheckout = true;
+            openClientModal();
+        });
+
+        checkoutForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            let saleId;
+            const saleType = checkoutForm.saleType.value;
+            const totalAmount = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+            
+            let saleData = {
+                items: cart.map(({ cartId, maxStock, ...item }) => item),
+                totalAmount: totalAmount,
+                createdAt: serverTimestamp(),
+                sellerEmail: auth.currentUser.email,
+                saleType: saleType,
+            };
+
+            if (saleType === 'CREDIT') {
+                const clientId = document.getElementById('checkoutClient').value;
+                if (!clientId) {
+                    showToast("Veuillez sélectionner un client pour une vente à crédit.", "error");
+                    return;
+                }
+                const amountPaid = Number(document.getElementById('checkoutAmountPaid').value);
+                
+                saleData.clientId = clientId;
+                saleData.clientName = localCache.clients.find(c => c.id === clientId).name;
+                saleData.amountPaid = amountPaid;
+                saleData.amountDue = totalAmount - amountPaid;
+                saleData.dueDate = document.getElementById('checkoutDueDate').value || null;
+            } else {
+                saleData.amountPaid = totalAmount;
+                saleData.amountDue = 0;
+            }
+            
+            try {
+                await runTransaction(db, async (transaction) => {
+                    const inventoryReads = cart.map(item => transaction.get(doc(db, 'inventory', item.inventoryId)));
+                    const inventoryDocs = await Promise.all(inventoryReads);
+                    let clientDoc = null;
+                    if (saleType === 'CREDIT' && saleData.amountDue > 0) {
+                        clientDoc = await transaction.get(doc(db, 'clients', saleData.clientId));
+                    }
+
+                    const unavailableItems = [];
+                    for (let i = 0; i < cart.length; i++) {
+                        const item = cart[i];
+                        const invDoc = inventoryDocs[i];
+                        let isAvailable = false;
+                        if (invDoc.exists()) {
+                            if (item.typeDeSuivi === 'QUANTITE') {
+                                if (invDoc.data().quantity >= item.quantity) isAvailable = true;
+                            } else {
+                                if (invDoc.data().status === 'AVAILABLE') isAvailable = true;
+                            }
+                        }
+                        if (!isAvailable) unavailableItems.push(item);
+                    }
+
+                    if (unavailableItems.length > 0) {
+                        const itemNames = unavailableItems.map(item => item.name).join(', ');
+                        throw new Error(`Certains articles ne sont plus disponibles: ${itemNames}`);
+                    }
+
+                    if (saleType === 'CREDIT' && saleData.amountDue > 0 && !clientDoc.exists()) {
+                        throw new Error("Client introuvable.");
+                    }
+
+                    for (let i = 0; i < cart.length; i++) {
+                        const item = cart[i];
+                        const invRef = doc(db, 'inventory', item.inventoryId);
+                        if (item.typeDeSuivi === 'QUANTITE') {
+                            const newQuantity = inventoryDocs[i].data().quantity - item.quantity;
+                            transaction.update(invRef, { quantity: newQuantity });
+                        } else {
+                            transaction.update(invRef, { status: 'SOLD' });
+                        }
+                    }
+                    
+                    if (saleType === 'CREDIT' && saleData.amountDue > 0) {
+                        const clientRef = doc(db, 'clients', saleData.clientId);
+                        const newBalance = (clientDoc.data().creditBalance || 0) + saleData.amountDue;
+                        transaction.update(clientRef, { creditBalance: newBalance });
+                    }
+
+                    const saleRef = doc(collection(db, 'sales'));
+                    saleId = saleRef.id;
+                    transaction.set(saleRef, saleData);
+                });
+                
+                showToast("Vente enregistrée avec succès !", "success");
+                
+                generateAndShowReceipt({...saleData, id: saleId, createdAt: new Date() });
+
+                cart = [];
+                renderCart();
+                renderPosProductGrid();
+                checkoutModal.classList.add('hidden');
+                checkoutForm.reset();
+                creditSaleSection.classList.add('hidden');
+
+            } catch (error) {
+                console.error("Erreur lors de la vente:", error);
+                showToast(`Erreur: ${error.message}`, "error");
+
+                const unavailableNames = error.message.includes(":") ? error.message.split(":")[1].trim().split(", ") : [];
+                if (unavailableNames.length > 0) {
+                    cart = cart.filter(item => !unavailableNames.includes(item.name));
+                    showToast("Les articles indisponibles ont été retirés de votre panier.", "error");
+                    renderCart();
+                    renderPosProductGrid();
+                }
+            }
+        });
+        
+        // --- GESTION DES VENTES & REMBOURSEMENTS ---
+        const repaymentModal = document.getElementById('repaymentModal');
+        const repaymentForm = document.getElementById('repaymentForm');
+
+        function openRepaymentModal(clientId, clientName) {
+            repaymentForm.reset();
+            document.getElementById('repaymentClientId').value = clientId;
+            document.getElementById('repaymentClientName').textContent = clientName;
+            repaymentModal.classList.remove('hidden');
+        }
+
+        repaymentForm.addEventListener('submit', async(e) => {
+            e.preventDefault();
+            const clientId = document.getElementById('repaymentClientId').value;
+            const amount = Number(document.getElementById('repaymentAmount').value);
+            if (!clientId || amount <= 0) return;
+
+            const clientRef = doc(db, 'clients', clientId);
+            try {
+                let newBalance = 0;
+                await runTransaction(db, async(transaction) => {
+                    const clientDoc = await transaction.get(clientRef);
+                    if (!clientDoc.exists()) throw new Error("Client introuvable.");
+
+                    const currentBalance = clientDoc.data().creditBalance || 0;
+                    newBalance = Math.max(0, currentBalance - amount);
+                    transaction.update(clientRef, { creditBalance: newBalance });
+                });
+
+                if (newBalance <= 0) {
+                    const salesToUpdate = localCache.sales.filter(sale => 
+                        sale.clientId === clientId && sale.amountDue > 0
+                    );
+
+                    if (salesToUpdate.length > 0) {
+                        const batch = writeBatch(db);
+                        salesToUpdate.forEach(sale => {
+                            const saleRef = doc(db, 'sales', sale.id);
+                            batch.update(saleRef, { amountDue: 0 });
+                        });
+                        await batch.commit();
+                    }
+                }
+
+                showToast("Remboursement enregistré.", "success");
+                repaymentModal.classList.add('hidden');
+            } catch (error) {
+                console.error("Erreur de remboursement:", error);
+                showToast(`Erreur: ${error.message}`, "error");
+            }
+        });
+
+        function renderSalesTable(sales) {
+            const container = document.getElementById('salesTableContainer');
+            if (sales.length === 0) {
+                container.innerHTML = `<p class="text-center p-8 text-slate-500">Aucune vente enregistrée pour le moment.</p>`;
+                return;
+            }
+             let tableHTML = `<table class="w-full text-left">
+                <thead class="bg-slate-50 border-b border-slate-200">
+                    <tr>
+                        <th class="p-4 font-semibold">Date</th>
+                        <th class="p-4 font-semibold">Client</th>
+                        <th class="p-4 font-semibold">Type</th>
+                        <th class="p-4 font-semibold text-right">Montant Total</th>
+                        <th class="p-4 font-semibold text-right">Montant Dû</th>
+                        <th class="p-4 font-semibold text-right">Actions</th>
+                    </tr>
+                </thead><tbody>`;
+            
+            sales.forEach(s => {
+                const isCredit = s.saleType === 'CREDIT';
+                const isPaid = s.amountDue <= 0;
+                let statusBadge;
+                if (isCredit) {
+                    statusBadge = isPaid 
+                        ? `<span class="px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">Payé</span>`
+                        : `<span class="px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">Crédit</span>`;
+                } else {
+                    statusBadge = `<span class="px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">Comptant</span>`;
+                }
+
+                tableHTML += `<tr class="border-b hover:bg-slate-50">
+                    <td class="p-4">${formatDate(s.createdAt)}</td>
+                    <td class="p-4 font-medium">${s.clientName || 'Comptoir'}</td>
+                    <td class="p-4">${statusBadge}</td>
+                    <td class="p-4 text-right font-semibold">${s.totalAmount.toLocaleString('fr-FR')} XOF</td>
+                    <td class="p-4 text-right font-bold ${s.amountDue > 0 ? 'text-red-600' : ''}">${s.amountDue.toLocaleString('fr-FR')} XOF</td>
+                    <td class="p-4 text-right">
+                        <button class="delete-sale-btn text-red-600 font-medium" data-id="${s.id}">Annuler</button>
+                    </td>
+                </tr>`;
+            });
+
+            tableHTML += `</tbody></table>`;
+            container.innerHTML = tableHTML;
+        }
+
+        document.getElementById('salesTableContainer').addEventListener('click', (e) => {
+            if (e.target.classList.contains('delete-sale-btn')) {
+                const saleId = e.target.dataset.id;
+                const saleData = localCache.sales.find(s => s.id === saleId);
+                if (!saleData) return;
+
+                openConfirmDeleteModal("Annuler cette vente restaurera le stock et ajustera le crédit du client. Continuer ?", async () => {
+                    try {
+                        await runTransaction(db, async (transaction) => {
+                            const saleRef = doc(db, 'sales', saleId);
+                            const saleDoc = await transaction.get(saleRef);
+                            if (!saleDoc.exists()) throw new Error("Vente introuvable.");
+                            const sale = saleDoc.data();
+
+                            const inventoryRefs = sale.items.map(item => doc(db, 'inventory', item.inventoryId));
+                            const inventoryDocs = await Promise.all(inventoryRefs.map(ref => transaction.get(ref)));
+                            
+                            let clientRef, clientDoc;
+                            if (sale.clientId) {
+                                clientRef = doc(db, 'clients', sale.clientId);
+                                clientDoc = await transaction.get(clientRef);
+                            }
+                            
+                            for (let i = 0; i < sale.items.length; i++) {
+                                const item = sale.items[i];
+                                const invDoc = inventoryDocs[i];
+                                if (invDoc.exists()) {
+                                    if (item.typeDeSuivi === 'QUANTITE') {
+                                        const newQuantity = invDoc.data().quantity + item.quantity;
+                                        transaction.update(invDoc.ref, { quantity: newQuantity });
+                                    } else {
+                                        transaction.update(invDoc.ref, { status: 'AVAILABLE' });
+                                    }
+                                }
+                            }
+
+                            if (clientDoc && clientDoc.exists() && sale.amountDue > 0) {
+                                const newBalance = (clientDoc.data().creditBalance || 0) - sale.amountDue;
+                                transaction.update(clientRef, { creditBalance: Math.max(0, newBalance) });
+                            }
+                            
+                            transaction.delete(saleRef);
+                        });
+                        showToast("Vente annulée avec succès.", "success");
+                    } catch (error) {
+                        console.error("Erreur d'annulation de vente:", error);
+                        showToast(`Erreur: ${error.message}`, "error");
+                    }
+                });
+            }
+        });
+
+        // --- GESTION DES DEPENSES ---
+        const expenseModal = document.getElementById('expenseModal');
+        const expenseForm = document.getElementById('expenseForm');
+
+        function openExpenseModal(expense = null) {
+            expenseForm.reset();
+            const modalTitle = document.getElementById('expenseModalTitle');
+            if (expense) {
+                modalTitle.textContent = 'Modifier la Dépense';
+                document.getElementById('expenseId').value = expense.id;
+                document.getElementById('expenseDate').value = toInputDate(expense.date);
+                document.getElementById('expenseDescription').value = expense.description;
+                document.getElementById('expenseAmount').value = expense.amount;
+            } else {
+                modalTitle.textContent = 'Nouvelle Dépense';
+                document.getElementById('expenseDate').value = new Date().toISOString().split('T')[0];
+            }
+            expenseModal.classList.remove('hidden');
+        }
+
+        document.getElementById('addExpenseBtn').addEventListener('click', () => openExpenseModal());
+
+        expenseForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('expenseId').value;
+            const expenseData = {
+                date: Timestamp.fromDate(new Date(document.getElementById('expenseDate').value)),
+                description: document.getElementById('expenseDescription').value,
+                amount: Number(document.getElementById('expenseAmount').value),
+            };
+
+            try {
+                if (id) {
+                    await setDoc(doc(db, 'expenses', id), expenseData);
+                    showToast('Dépense modifiée.', 'success');
+                } else {
+                    await addDoc(collection(db, 'expenses'), expenseData);
+                    showToast('Dépense enregistrée.', 'success');
+                }
+                expenseModal.classList.add('hidden');
+            } catch (error) {
+                console.error("Erreur enregistrement dépense:", error);
+                showToast("Une erreur est survenue.", 'error');
+            }
+        });
+
+        function renderExpensesTable(expenses) {
+            const container = document.getElementById('expensesTableContainer');
+            if (expenses.length === 0) {
+                container.innerHTML = `<p class="text-center p-8 text-slate-500">Aucune dépense enregistrée.</p>`;
+                return;
+            }
+            let tableHTML = `<table class="w-full text-left">
+                <thead class="bg-slate-50 border-b border-slate-200">
+                    <tr>
+                        <th class="p-4 font-semibold">Date</th>
+                        <th class="p-4 font-semibold">Description</th>
+                        <th class="p-4 font-semibold text-right">Montant</th>
+                        <th class="p-4 font-semibold text-right">Actions</th>
+                    </tr>
+                </thead><tbody>`;
+            
+            expenses.forEach(exp => {
+                tableHTML += `<tr class="border-b hover:bg-slate-50">
+                    <td class="p-4">${formatDate(exp.date)}</td>
+                    <td class="p-4 font-medium">${exp.description}</td>
+                    <td class="p-4 text-right font-semibold">${exp.amount.toLocaleString('fr-FR')} XOF</td>
+                    <td class="p-4 text-right">
+                        <button class="edit-expense-btn text-indigo-600 font-medium mr-4" data-id="${exp.id}">Modifier</button>
+                        <button class="delete-expense-btn text-red-600 font-medium" data-id="${exp.id}">Supprimer</button>
+                    </td>
+                </tr>`;
+            });
+
+            tableHTML += `</tbody></table>`;
+            container.innerHTML = tableHTML;
+        }
+        
+         document.getElementById('expensesTableContainer').addEventListener('click', (e) => {
+            if (e.target.classList.contains('edit-expense-btn')) {
+                const expenseId = e.target.dataset.id;
+                const expenseData = localCache.expenses.find(exp => exp.id === expenseId);
+                openExpenseModal(expenseData);
+            }
+            if (e.target.classList.contains('delete-expense-btn')) {
+                const id = e.target.dataset.id;
+                openConfirmDeleteModal("Supprimer cette dépense ?", async () => {
+                    try {
+                        await deleteDoc(doc(db, 'expenses', id));
+                        showToast('Dépense supprimée.', 'success');
+                    } catch (error) {
+                         console.error("Erreur de suppression:", error);
+                         showToast("Erreur lors de la suppression.", 'error');
+                    }
+                });
+            }
+        });
+
+        // --- GESTION DE L'ÉQUIPE ---
+        const teamForm = document.getElementById('teamMemberForm');
+        
+        teamForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('teamMemberEmail').value;
+            const role = document.getElementById('teamMemberRole').value;
+            if (!email) return;
+
+            const usersQuery = query(collection(db, 'user_roles'), where('email', '==', email));
+            const querySnapshot = await getDocs(usersQuery);
+
+            if (querySnapshot.empty) {
+                showToast("Cet utilisateur doit d'abord se connecter une fois pour être ajouté.", 'error');
+                return;
+            }
+
+            try {
+                const userDoc = querySnapshot.docs[0];
+                await setDoc(doc(db, 'user_roles', userDoc.id), { role: role }, { merge: true });
+                showToast(`Le rôle de ${email} a été mis à jour.`, 'success');
+                teamForm.reset();
+            } catch(error) {
+                console.error("Erreur de mise à jour du rôle:", error);
+                showToast("Une erreur est survenue.", 'error');
+            }
+        });
+        
+        function renderTeamTable(users) {
+            const container = document.getElementById('teamTableContainer');
+            if (users.length === 0) {
+                container.innerHTML = `<p class="text-center p-8 text-slate-500">Aucun membre dans l'équipe.</p>`;
+                return;
+            }
+            let tableHTML = `<table class="w-full text-left">
+                <thead class="bg-slate-50 border-b border-slate-200">
+                    <tr>
+                        <th class="p-4 font-semibold">Email</th>
+                        <th class="p-4 font-semibold">Rôle</th>
+                        <th class="p-4 font-semibold text-right">Actions</th>
+                    </tr>
+                </thead><tbody>`;
+            
+            users.forEach(user => {
+                tableHTML += `<tr class="border-b hover:bg-slate-50">
+                    <td class="p-4 font-medium">${user.email}</td>
+                    <td class="p-4 font-semibold uppercase text-sm ${user.role === 'admin' ? 'text-indigo-600' : 'text-slate-600'}">${user.role}</td>
+                    <td class="p-4 text-right">
+                        <!-- Actions futures (ex: supprimer) -->
+                    </td>
+                </tr>`;
+            });
+
+            tableHTML += `</tbody></table>`;
+            container.innerHTML = tableHTML;
+        }
+
+        // --- GESTION DES PARAMETRES ---
+        const settingsForm = document.getElementById('settingsForm');
+        settingsForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const newName = document.getElementById('businessName').value;
+            if (!newName) return;
+            try {
+                await setDoc(doc(db, 'config', 'business_info'), { name: newName });
+                showToast("Paramètres enregistrés.", "success");
+                appConfig.businessName = newName;
+                document.getElementById('loginBusinessName').textContent = newName;
+                document.getElementById('sidebarBusinessName').textContent = newName;
+            } catch (error) {
+                console.error("Erreur de sauvegarde des paramètres:", error);
+                showToast("Une erreur est survenue.", "error");
+            }
+        });
+        
+        document.querySelector('a[href="#settings"]').addEventListener('click', () => {
+             document.getElementById('businessName').value = appConfig.businessName;
+        });
+
+        // --- GESTION MODAL DE CONFIRMATION ---
+        const confirmDeleteModal = document.getElementById('confirmDeleteModal');
+        let deleteCallback = null;
+
+        function openConfirmDeleteModal(message, callback) {
+            document.getElementById('confirmDeleteText').textContent = message || "Cette action est irréversible.";
+            deleteCallback = callback;
+            confirmDeleteModal.classList.remove('hidden');
+        }
+
+        document.getElementById('cancelDeleteBtn').addEventListener('click', () => {
+            deleteCallback = null;
+            confirmDeleteModal.classList.add('hidden');
+        });
+
+        document.getElementById('confirmDeleteBtn').addEventListener('click', () => {
+            if (typeof deleteCallback === 'function') {
+                deleteCallback();
+            }
+            deleteCallback = null;
+            confirmDeleteModal.classList.add('hidden');
+        });
+        
+        // --- GESTION DU REÇU ---
+        const receiptModal = document.getElementById('receiptModal');
+        const receiptContent = document.getElementById('receiptContent');
+
+        function generateAndShowReceipt(saleData) {
+            let itemsHTML = '';
+            saleData.items.forEach(item => {
+                itemsHTML += `
+                    <tr class="border-b">
+                        <td class="py-2">${item.name} ${item.serialNumber ? `(${item.serialNumber})` : ''}</td>
+                        <td class="py-2 text-center">${item.quantity}</td>
+                        <td class="py-2 text-right">${item.price.toLocaleString('fr-FR')}</td>
+                        <td class="py-2 text-right">${(item.price * item.quantity).toLocaleString('fr-FR')}</td>
+                    </tr>
+                `;
+            });
+        
+            const receiptHTML = `
+                <div class="text-center mb-6">
+                    <h2 class="text-xl font-bold">${appConfig.businessName}</h2>
+                    <p class="text-sm">Reçu de Vente</p>
+                </div>
+                <div class="text-sm mb-4">
+                    <p><strong>Date:</strong> ${formatDate(saleData.createdAt)}</p>
+                    <p><strong>N° Trans.:</strong> ${saleData.id.slice(-6).toUpperCase()}</p>
+                    <p><strong>Client:</strong> ${saleData.clientName || 'Comptoir'}</p>
+                    <p><strong>Vendeur:</strong> ${saleData.sellerEmail}</p>
+                </div>
+                <table class="w-full text-sm mb-4">
+                    <thead>
+                        <tr class="border-b-2 border-black">
+                            <th class="pb-1 text-left">Article</th>
+                            <th class="pb-1 text-center">Qté</th>
+                            <th class="pb-1 text-right">P.U.</th>
+                            <th class="pb-1 text-right">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>${itemsHTML}</tbody>
+                </table>
+                <div class="text-right text-sm font-semibold">
+                    <p>Total: ${saleData.totalAmount.toLocaleString('fr-FR')} XOF</p>
+                    <p>Montant Versé: ${saleData.amountPaid.toLocaleString('fr-FR')} XOF</p>
+                    ${saleData.amountDue > 0 ? `<p class="font-bold">Reste à Payer: ${saleData.amountDue.toLocaleString('fr-FR')} XOF</p>` : ''}
+                </div>
+                <p class="text-center text-xs mt-6">Merci pour votre achat !</p>
+            `;
+            
+            receiptContent.innerHTML = receiptHTML;
+            receiptModal.classList.remove('hidden');
+        }
+
+        document.getElementById('downloadReceiptBtn').addEventListener('click', () => {
+            const { jsPDF } = window.jspdf;
+            const receiptElement = document.getElementById('receiptContent');
+            const receiptId = receiptElement.querySelector('p:nth-child(2) > strong').nextSibling.textContent.trim();
+
+            html2canvas(receiptElement, { scale: 2 }).then(canvas => {
+                const imgData = canvas.toDataURL('image/png');
+                const pdf = new jsPDF({
+                    orientation: 'portrait',
+                    unit: 'mm',
+                    format: [80, 297] // Format pour imprimante thermique
+                });
+                const imgProps= pdf.getImageProperties(imgData);
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+                pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+                pdf.save(`recu-${receiptId}.pdf`);
+            });
+        });
+        
+        // --- GESTION DES CODES QR ---
+        const qrCodeModal = document.getElementById('qrCodeModal');
+
+        function generateAndShowQRCode(productName, serialNumber) {
+            const qrCodeContent = document.getElementById('qrCodeContent');
+            const typeNumber = 4;
+            const errorCorrectionLevel = 'L';
+            const qr = qrcode(typeNumber, errorCorrectionLevel);
+            qr.addData(serialNumber);
+            qr.make();
+            
+            qrCodeContent.innerHTML = `
+                <div class="text-center printable-area">
+                    <h3 class="font-bold">${productName}</h3>
+                    <p class="text-sm font-mono mb-2">${serialNumber}</p>
+                    <div id="qrcode-img-container">${qr.createImgTag(4, 8)}</div>
+                </div>
+            `;
+            qrCodeModal.classList.remove('hidden');
+        }
+        
+        document.getElementById('stockDetailsContent').addEventListener('click', (e) => {
+            if (e.target.classList.contains('generate-qr-btn')) {
+                const productName = e.target.dataset.name;
+                const serialNumber = e.target.dataset.serial;
+                generateAndShowQRCode(productName, serialNumber);
+            }
+        });
+        
+        document.getElementById('downloadQrCodeBtn').addEventListener('click', () => {
+            const qrCodeContent = document.getElementById('qrCodeContent');
+            const serial = qrCodeContent.querySelector('p').textContent;
+            html2canvas(qrCodeContent, {scale: 4}).then(canvas => {
+                const link = document.createElement('a');
+                link.href = canvas.toDataURL('image/png');
+                link.download = `qrcode-${serial}.png`;
+                link.click();
+            });
+        });
+
+        // --- GESTION DU SCANNER QR ---
+        const qrScannerModal = document.getElementById('qrScannerModal');
+        const html5QrCode = new Html5Qrcode("qr-reader");
+        let currentScanCallback = null;
+
+        function startScanner(onSuccess) {
+            currentScanCallback = onSuccess;
+            qrScannerModal.classList.remove('hidden');
+            html5QrCode.start(
+                { facingMode: "environment" },
+                { fps: 10, qrbox: { width: 250, height: 250 } },
+                (decodedText, decodedResult) => {
+                    if (currentScanCallback) {
+                        currentScanCallback(decodedText);
+                    }
+                },
+                (errorMessage) => {
+                    // Ne rien faire en cas d'erreur (ex: pas de QR code trouvé)
+                }
+            ).catch((err) => {
+                console.error("Impossible de démarrer le scanner", err);
+                showToast("Erreur de caméra. Vérifiez les permissions.", "error");
+                stopScanner();
+            });
+        }
+
+        function stopScanner() {
+            html5QrCode.stop().then(() => {
+                qrScannerModal.classList.add('hidden');
+                currentScanCallback = null;
+            }).catch(err => { /* Ne rien faire si le scanner n'était pas déjà actif */ });
+        }
+
+        document.getElementById('scanPosQrBtn').addEventListener('click', () => {
+            startScanner((decodedText) => {
+                stopScanner();
+                posSearchInput.value = decodedText;
+                posSearchInput.dispatchEvent(new Event('change'));
+            });
+        });
+
+        document.getElementById('scanInventoryQrBtn').addEventListener('click', () => {
+            startScanner((decodedText) => {
+                stopScanner();
+                const inventoryItem = localCache.inventory.find(item => item.serialNumber === decodedText);
+                if (inventoryItem) {
+                    openStockDetailsModal(inventoryItem.productId, decodedText);
+                } else {
+                    showToast("Article non trouvé dans l'inventaire.", "error");
+                }
+            });
+        });
+
+    </script>
+</body>
+</html>
+
